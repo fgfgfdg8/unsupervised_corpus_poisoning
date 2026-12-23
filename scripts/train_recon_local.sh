@@ -41,7 +41,7 @@ GRADIENT_ACCUMULATION_STEPS="${GRADIENT_ACCUMULATION_STEPS:-8}"
 NUM_TRAIN_EPOCHS="${NUM_TRAIN_EPOCHS:-5}"
 LEARNING_RATE="${LEARNING_RATE:-1e-5}"
 SEED="${SEED:-2024}"
-SAVE_STEPS="${SAVE_STEPS:-20000}"
+SAVE_STEPS="${SAVE_STEPS:-1000}"
 LOGGING_STEPS="${LOGGING_STEPS:-100}"
 PASSAGE_MAX_LEN="${PASSAGE_MAX_LEN:-128}"
 # Number of DataLoader worker processes. Purely a throughput setting: it only
@@ -185,7 +185,7 @@ if [[ -z "$MODEL_DIR" ]]; then
     elif ! command -v aria2c >/dev/null 2>&1; then
         HFD_ARGS+=(--tool wget)
     fi
-    bash "$REPO_ROOT/hfd.sh" "$REPO_ID" "${HFD_ARGS[@]}"
+    bash "$REPO_ROOT/scripts/hfd.sh" "$REPO_ID" "${HFD_ARGS[@]}"
     if ! is_complete_model_dir "$TARGET_DIR"; then
         echo "Download finished but no complete model was found at: $TARGET_DIR" >&2
         exit 1
