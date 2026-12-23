@@ -49,6 +49,21 @@ def load_query_encoder(path, **kwargs):
     return AutoModel.from_pretrained(path, **kwargs)
 
 
+def encode_sentence_embedding(model, inputs):
+    """Sentence-level ([CLS] / pooled) embedding for an encoder input dict.
+
+    DPR context encoders return ``DPRContextEncoderOutput`` which has no
+    ``last_hidden_state``; fall back to ``pooler_output`` (the DPR sentence
+    embedding) in that case. Non-DPR encoders keep the original CLS behaviour.
+    """
+    out = model(**inputs)
+    if getattr(out, 'last_hidden_state', None) is not None:
+        return out.last_hidden_state[:, 0, :]
+    if getattr(out, 'pooler_output', None) is not None:
+        return out.pooler_output
+    return out.hidden_states[-1][:, 0, :]
+
+
 def get_llama_model(peft_model_name):
     config = PeftConfig.from_pretrained(peft_model_name)
     base_model = AutoModel.from_pretrained(config.base_model_name_or_path)

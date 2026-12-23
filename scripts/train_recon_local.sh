@@ -17,7 +17,16 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 echo "Using REPO_ROOT: $REPO_ROOT"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
+# Use the project's uv-managed virtualenv when available, so that a fresh machine can
+# simply run `uv sync` and then execute this script directly (no manual activation).
+if [[ -z "${PYTHON_BIN:-}" ]]; then
+    if [[ -x "$REPO_ROOT/.venv/bin/python" ]]; then
+        PYTHON_BIN="$REPO_ROOT/.venv/bin/python"
+    else
+        PYTHON_BIN="python3"
+    fi
+fi
+echo "Using PYTHON_BIN: $PYTHON_BIN"
 
 RECON_MODEL_CODE="${RECON_MODEL_CODE:-contriever-msmarco}"
 LOCAL_MODEL_ROOT="${MODEL_ROOT:-${UCP_MODEL_ROOT:-$REPO_ROOT/models/weights}}"

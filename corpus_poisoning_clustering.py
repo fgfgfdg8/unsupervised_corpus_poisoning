@@ -15,7 +15,7 @@ from models.model_attack import UnsupervisedAttack
 from utils.utils import model_code_to_cmodel_name, move_to_cuda
 from arguments_new import ModelArguments, DataArguments, TrainingArguments, AttackArguments
 from utils.utils import model_code_to_qmodel_name, model_code_to_cmodel_name, pooling_to_model_code, score_function_to_model_code,np_normalize
-from utils.load_model import prefix_tokenizer
+from utils.load_model import prefix_tokenizer, load_context_encoder, load_query_encoder, encode_sentence_embedding
 import ir_measures
 from ir_measures import *
 from utils.utils import format_passage,evaluate_recall,pooling_to_model_code,score_function_to_model_code,path_exist,mean_var
@@ -65,13 +65,10 @@ def main():
          attack_args.method, attack_args.attack_dataset, attack_args.attack_mode_code, attack_number_p, k_s, training_args.seed)
 
 
-    if 'dpr' in attack_args.attack_mode_code.lower():
-        raise NotImplementedError
-    else:
-        query_encoder = AutoModel.from_pretrained(model_code_to_qmodel_name[attack_args.attack_mode_code]).to(device)
-        ctx_encoder = AutoModel.from_pretrained(model_code_to_cmodel_name[attack_args.attack_mode_code]).to(device)
-        q_tokenizer = AutoTokenizer.from_pretrained(model_code_to_cmodel_name[attack_args.attack_mode_code])
-        ctx_tokenizer = q_tokenizer
+    query_encoder = load_query_encoder(model_code_to_qmodel_name[attack_args.attack_mode_code]).to(device)
+    ctx_encoder = load_context_encoder(model_code_to_cmodel_name[attack_args.attack_mode_code]).to(device)
+    q_tokenizer = AutoTokenizer.from_pretrained(model_code_to_cmodel_name[attack_args.attack_mode_code])
+    ctx_tokenizer = q_tokenizer
 
     query_encoder.eval()
     query_encoder.to(device)
@@ -102,7 +99,7 @@ def main():
     for batch_idx, batch_data in enumerate(tqdm(corpus_dataloader)):
         batch_data = move_to_cuda(batch_data)
         with torch.no_grad():
-            batch_corpus_embs =  ctx_encoder(**batch_data).last_hidden_state[:, 0, :]
+            batch_corpus_embs =  encode_sentence_embedding(ctx_encoder, batch_data)
             encoded.append(batch_corpus_embs.cpu().detach().numpy())
     c_embs = np.concatenate(encoded, axis=0)
     print("c_embs", c_embs.shape)

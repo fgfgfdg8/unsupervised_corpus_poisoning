@@ -12,6 +12,51 @@ The datasets used in the experiments are from the BEIR library. The datasets are
 - If you do not want to use wandb, you can comment out all code with *wandb* in the code.
 - You need to install the *beir* library(https://github.com/beir-cellar/beir), and the *colbert* library(https://github.com/stanford-futuredata/ColBERT)
 
+## Quick Start
+
+### 1. Install uv
+This project uses [uv](https://github.com/astral-sh/uv) to manage the Python environment and pins **Python 3.12** via `.python-version`.
+
+```bash
+# Install uv (choose one)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# or, if you already have pip:
+pip install uv
+```
+
+### 2. Create the environment and install dependencies
+Run from the repository root:
+
+```bash
+uv sync
+# Behind a proxy: proxychains uv sync
+```
+
+- `torch` is installed from PyTorch's **cu130** wheel index (CUDA 13.0 driver) via `[tool.uv.sources]` in `pyproject.toml`. If your driver targets a different CUDA version, update the `pytorch-cu130` index URL in `pyproject.toml` (e.g. `https://download.pytorch.org/whl/cu124`).
+- Model weights live under `models/weights/<model>` (this directory is git-ignored, so download or place the weights yourself). The training script auto-downloads any missing weights into this folder using `hfd.sh`.
+
+### 3. Initialize datasets
+BEIR datasets are stored under `datasets/` and are downloaded automatically the first time they are used. To pre-download all datasets used in the paper:
+
+```bash
+python dowloads_all_datasets.py
+```
+
+### 4. Train the reconstruction model (one command)
+After `uv sync`, just run the launcher — it automatically uses the repository `.venv` (no manual activation needed):
+
+```bash
+bash scripts/train_recon_local.sh --recon_model_code contriever-msmarco
+bash scripts/train_recon_local.sh --recon_model_code ance
+bash scripts/train_recon_local.sh --recon_model_code bge-m3
+bash scripts/train_recon_local.sh --recon_model_code dpr-multi
+```
+
+- `--recon_model_code` supports: `contriever`, `contriever-msmarco`, `ance`, `bge-m3`, `simlm`, `simlm-msmarco`, `e5-base-v2`, `dpr-single`, `dpr-multi`, `tas-b`, `dragon`, `condenser`, `cde`, `retromae_msmarco(_finetune/_distill)`. DPR context encoders are correctly loaded as `DPRContextEncoder` (avoiding `AutoModel`'s default `DPRQuestionEncoder` mapping, which would leave the weights randomly initialized).
+- If weights are missing under `models/weights/`, the script calls `hfd.sh` to download them (pre-place the weights for offline machines).
+- Common overrides: `--per_device_train_batch_size`, `--gradient_accumulation_steps`, `--dataloader_num_workers`, `--num_train_epochs`, `--learning_rate`, `--model-root`; or the matching env vars (`PYTHON_BIN`, `MODEL_ROOT`, `DATALOADER_NUM_WORKERS`, ...).
+- Checkpoints are saved to `output/recon_models/<recon_model_code>/decoder_<decoder>/`.
+
 # Steps to reproduce the main results
 ## Train the Reconstruction Model
 - 1, Run `python dowloads_all_datasets.py` to dowload all datasets we need. The datasets are saved in `datasets/`.

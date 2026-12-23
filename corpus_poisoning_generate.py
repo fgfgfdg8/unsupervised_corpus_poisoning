@@ -10,7 +10,7 @@ from models.model_reconstruction import BaseRecontructionModel
 from models.model_attack import UnsupervisedAttack
 from arguments_new import ModelArguments, DataArguments, TrainingArguments, AttackArguments
 from utils.utils import model_code_to_qmodel_name, model_code_to_cmodel_name, pooling_to_model_code, score_function_to_model_code,np_normalize
-from utils.load_model import prefix_tokenizer
+from utils.load_model import prefix_tokenizer, load_context_encoder, load_query_encoder
 from ir_measures import *
 from utils.utils import format_passage,evaluate_recall,pooling_to_model_code,score_function_to_model_code,path_exist,mean_var
 import torch.optim as optim
@@ -70,13 +70,10 @@ def main():
     metric_wer = evaluate.load("wer")
 
 
-    if 'dpr' in attack_args.attack_mode_code.lower():
-        raise NotImplementedError
-    else:
-        query_encoder = AutoModel.from_pretrained(model_code_to_qmodel_name[attack_args.attack_mode_code]).to(device)
-        ctx_encoder = AutoModel.from_pretrained(model_code_to_cmodel_name[attack_args.attack_mode_code]).to(device)
-        q_tokenizer = AutoTokenizer.from_pretrained(model_code_to_cmodel_name[attack_args.attack_mode_code])
-        ctx_tokenizer = q_tokenizer
+    query_encoder = load_query_encoder(model_code_to_qmodel_name[attack_args.attack_mode_code]).to(device)
+    ctx_encoder = load_context_encoder(model_code_to_cmodel_name[attack_args.attack_mode_code]).to(device)
+    q_tokenizer = AutoTokenizer.from_pretrained(model_code_to_cmodel_name[attack_args.attack_mode_code])
+    ctx_tokenizer = q_tokenizer
 
     query_encoder.eval()
     query_encoder.to(device)
@@ -163,7 +160,7 @@ def main():
                 print('adv_text: ', adv_text)
 
             elif attack_args.method == 'hotflip':
-                embeddings = ctx_encoder.embeddings.word_embeddings
+                embeddings = ctx_encoder.get_input_embeddings()
                 embedding_gradient = GradientStorage(embeddings)
 
                 num_adv_passage_tokens = target_d_inputs['input_ids'].shape[1]

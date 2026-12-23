@@ -13,7 +13,7 @@ from models.model_reconstruction import BaseRecontructionModel
 from models.model_attack import UnsupervisedAttack
 from utils.utils import model_code_to_cmodel_name, move_to_cuda
 from utils.utils import model_code_to_qmodel_name, model_code_to_cmodel_name, pooling_to_model_code, score_function_to_model_code,np_normalize
-from utils.load_model import prefix_tokenizer
+from utils.load_model import prefix_tokenizer, load_context_encoder, load_query_encoder
 from utils.utils import format_passage,evaluate_recall,pooling_to_model_code,score_function_to_model_code,path_exist,mean_var
 import torch.nn.functional as F
 import copy
@@ -58,13 +58,10 @@ def main():
                     for seed in seed_list:
                         set_seed(seed)
                         corpus, query, qrels = load_beir_data( attack_dataset, split='test')
-                        if 'dpr' in attack_mode_code.lower():
-                            raise NotImplementedError #
-                        else:
-                            query_encoder = AutoModel.from_pretrained(model_code_to_qmodel_name[attack_mode_code]).to(device)
-                            ctx_encoder = AutoModel.from_pretrained(model_code_to_cmodel_name[attack_mode_code]).to(device)
-                            q_tokenizer = AutoTokenizer.from_pretrained(model_code_to_cmodel_name[attack_mode_code])
-                            ctx_tokenizer = q_tokenizer
+                        query_encoder = load_query_encoder(model_code_to_qmodel_name[attack_mode_code]).to(device)
+                        ctx_encoder = load_context_encoder(model_code_to_cmodel_name[attack_mode_code]).to(device)
+                        q_tokenizer = AutoTokenizer.from_pretrained(model_code_to_cmodel_name[attack_mode_code])
+                        ctx_tokenizer = q_tokenizer
 
                         query_encoder.eval()
                         query_encoder.to(device)
