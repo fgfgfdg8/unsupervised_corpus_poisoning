@@ -80,7 +80,14 @@ class BaseRecontructionModel(nn.Module):
         outputs = self.context_decoder(inputs_embeds=encode_embedding)
         logits = outputs['logits'] if hasattr(outputs, 'keys') else outputs[0]
         loss = self.token_cross_entropy(logits, inputs['input_ids'])
-        return logits,loss
+        # In training mode the (batch x seq x vocab) logits tensor is not needed: the
+        # trainer only consumes `loss` (see ReconstructionTrainer.compute_loss). Returning
+        # None avoids an unnecessary, memory-heavy DataParallel gather of the logits
+        # (which can be several GB for large vocabularies and causes OOM on resume).
+        # This does NOT change the loss, gradients or RNG usage. Eval still gets logits.
+        if self.training:
+            return None, loss
+        return logits, loss
 
     @staticmethod
     def token_cross_entropy(logits: Tensor, labels: Tensor, chunk_rows: int = None) -> Tensor:
@@ -152,7 +159,20 @@ class ReconstructionTrainer(Trainer):
         self._dist_loss_scale_factor = dist.get_world_size() if self.is_ddp else 1
 
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
-        logits, loss = model(inputs)
+        # Mixed-precision (fp16/bf16) support.
+        # NOTE: under `nn.DataParallel`, HuggingFace's Trainer skips
+        # `accelerator.prepare(model)` (the model is wrapped by DataParallel), which is
+        # where accelerate normally installs the autocast wrapper on `model.forward`.
+        # As a result `--fp16`/`--bf16` would otherwise be a silent no-op here. We apply
+        # the autocast context explicitly around the forward; the GradScaler is still
+        # provided by `accelerator.backward`/`optimizer.step` (accelerator.prepare is
+        # still called on the optimizer). fp32 (default) is unaffected.
+        if getattr(self.args, "fp16", False) or getattr(self.args, "bf16", False):
+            amp_dtype = torch.float16 if self.args.fp16 else torch.bfloat16
+            with torch.autocast(device_type="cuda", dtype=amp_dtype):
+                logits, loss = model(inputs)
+        else:
+            logits, loss = model(inputs)
         return loss
 
     def _load_from_checkpoint(self, resume_from_checkpoint: str, model=None) -> None:
@@ -177,14 +197,55 @@ class ReconstructionTrainer(Trainer):
         else:
             raise ValueError(f"No decoder weights found in checkpoint: {resume_from_checkpoint}")
 
+        # transformers>=5 stores LayerNorm parameters as `gamma`/`beta` in the
+        # safetensors file, while the in-memory module names them `weight`/`bias`.
+        # Without remapping, `load_state_dict(..., strict=False)` silently skips all
+        # LayerNorm tensors and a resumed run diverges from an uninterrupted one.
+        remapped_state_dict = {}
+        for key, value in state_dict.items():
+            if key.endswith(".gamma"):
+                key = key[: -len(".gamma")] + ".weight"
+            elif key.endswith(".beta"):
+                key = key[: -len(".beta")] + ".bias"
+            remapped_state_dict[key] = value
+        state_dict = remapped_state_dict
+
         load_result = model_to_load.context_decoder.load_state_dict(state_dict, strict=False)
-        self._issue_warnings_after_load(load_result)
+        # NOTE: do not call `self._issue_warnings_after_load(...)` here: it accesses
+        # `self.model._keys_to_ignore_on_save`, which only exists on PreTrainedModel.
+        # `BaseRecontructionModel` is a plain nn.Module, so that call raises
+        # AttributeError and breaks resuming from a checkpoint.
+        if getattr(load_result, "missing_keys", None):
+            logger.warning(f"Missing keys when loading decoder checkpoint: {load_result.missing_keys}")
+        if getattr(load_result, "unexpected_keys", None):
+            logger.warning(f"Unexpected keys when loading decoder checkpoint: {load_result.unexpected_keys}")
 
         transfer_file = os.path.join(resume_from_checkpoint, "transfer_linear.pt")
         if os.path.isfile(transfer_file):
             transfer_state = torch.load(transfer_file, map_location="cpu", weights_only=True)
             model_to_load.transfer_linear.load_state_dict(transfer_state)
         logger.info(f"Loaded reconstruction checkpoint from {resume_from_checkpoint}")
+
+    def _load_rng_state(self, checkpoint: Optional[str]) -> None:
+        """Restore RNG state on resume, including *all* CUDA devices.
+
+        HuggingFace's non-distributed RNG restore only restores the current CUDA
+        device (device 0). Under ``nn.DataParallel`` the model runs on every GPU, so
+        dropout on the other GPUs consumes their own CUDA RNG; if those are not
+        restored, resuming produces different weights than an uninterrupted run.
+        We persist all-device CUDA RNG in ``cuda_rng_state.pth`` (see ``_save``) and
+        restore it here.
+        """
+        super()._load_rng_state(checkpoint)
+        if checkpoint is None or not torch.cuda.is_available():
+            return
+        cuda_file = os.path.join(checkpoint, "cuda_rng_state.pth")
+        if not os.path.isfile(cuda_file):
+            return
+        states = torch.load(cuda_file, map_location="cpu", weights_only=True)
+        if isinstance(states, (list, tuple)):
+            for idx, state in enumerate(list(states)[:torch.cuda.device_count()]):
+                torch.cuda.set_rng_state(state, idx)
 
     def _save(self, output_dir: Optional[str] = None, state_dict=None):
         # If we are executing this function, we are the process zero, so we don't check for that.
@@ -205,8 +266,11 @@ class ReconstructionTrainer(Trainer):
             model_to_save.context_decoder.save_pretrained(output_dir, safe_serialization=True)
             torch.save(model_to_save.transfer_linear.state_dict(), os.path.join(output_dir, "transfer_linear.pt"))
 
-        torch.save(torch.get_rng_state(), os.path.join(output_dir, "rng_state.pth"))
-        torch.save(torch.cuda.get_rng_state_all(), os.path.join(output_dir, "cuda_rng_state.pth"))
+        # HF Trainer already saves the full CPU/python/numpy/device-0 CUDA RNG state to
+        # `rng_state.pth`; additionally persist *all* CUDA devices so that resume under
+        # nn.DataParallel restores every GPU's RNG (see _load_rng_state).
+        if torch.cuda.is_available():
+            torch.save(torch.cuda.get_rng_state_all(), os.path.join(output_dir, "cuda_rng_state.pth"))
 
         # Good practice: save your training arguments together with the trained model
         torch.save(self.args, os.path.join(output_dir, TRAINING_ARGS_NAME))
