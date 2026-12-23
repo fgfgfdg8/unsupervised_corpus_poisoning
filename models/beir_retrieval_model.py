@@ -29,10 +29,11 @@ class RetrievalModel:
         self.pooling = pooling
         self.normalize = normalize
 
-        if 'dpr' in  self.q_model.config.architectures[0].lower():
-            self.dpr = True
-        else:
-            self.dpr = False
+        architectures = getattr(self.q_model.config, "architectures", None) or []
+        model_type = getattr(self.q_model.config, "model_type", "") or ""
+        self.dpr = "dpr" in model_type.lower() or any(
+            "dpr" in architecture.lower() for architecture in architectures
+        )
 
         self.max_seq_len = max_seq_len
         self.max_query_len= max_query_len

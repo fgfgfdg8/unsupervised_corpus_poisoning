@@ -1,2 +1,11 @@
 
 /.idea
+__pycache__/
+*.pyc
+
+# Large local artifacts (keep models/*.py tracked, ignore the weights tree)
+/models/weights/
+/datasets/
+/output/
+/wandb/
+/logs/

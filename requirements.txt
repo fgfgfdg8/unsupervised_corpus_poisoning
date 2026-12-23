@@ -1,0 +1,45 @@
+# Requirements for reproducing unsupervised_corpus_poisoning
+# Tested with Python 3.12 and a CUDA-enabled PyTorch environment.
+# Install with:
+#   pip install -r requirements.txt
+# torch is pinned to the CUDA 13.0 build (cu130) to match the machine's NVIDIA
+# driver (CUDA 13.0). Install it from the PyTorch cu130 index:
+#   pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cu130
+
+# Core deep-learning / model stack
+torch==2.9.1
+transformers==5.27.1
+sentence-transformers==6.3.0
+accelerate==1.16.0
+peft==0.22.0
+datasets==5.2.0
+tokenizers==0.23.3
+safetensors==0.8.0
+huggingface_hub==2.8.0
+
+# Numerical / data utilities
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+scikit-learn==1.10.0
+tqdm==4.70.2
+requests==2.34.2
+ujson==6.1.0
+
+# Retrieval / ranking
+faiss-gpu==1.16.1        # CPU-only machines can use faiss-cpu instead
+beir==2.2.0
+ir_measures==0.4.3
+pytrec_eval-terrier==0.5.11
+colbert-ai==0.2.22
+tevatron @ git+https://github.com/texttron/tevatron.git@ed813dec48e6a146f35425b01fc33f9ee0f3aa78
+
+# Evaluation / experiment tracking / text utilities
+evaluate==0.4.6
+wandb==0.32.0
+openai==3.74.1
+textstat==0.7.13
+nltk==3.10.4
+
+# Runtime dependency pulled in by some of the above
+protobuf==7.37.1

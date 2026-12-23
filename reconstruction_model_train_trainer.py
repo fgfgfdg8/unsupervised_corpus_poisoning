@@ -12,7 +12,8 @@ from transformers import (
     AutoTokenizer,
     HfArgumentParser,
 )
-from utils.utils import model_code_to_cmodel_name
+from transformers.trainer_utils import get_last_checkpoint
+from utils.utils import model_code_to_cmodel_name, resolve_model_path
 from utils.load_model import prefix_tokenizer
 from utils.load_data import load_beir_data
 from utils.data_loader import BeirEncodeDataset,TrainCollator
@@ -48,8 +49,9 @@ def main():
     set_seed(training_args.seed)  # set seed for reproducibility
     training_args.output_dir =  f"output/recon_models/{model_args.recon_model_code}/decoder_{(model_args.decoder_base_model).split('/')[-1]}"
 
-    # Load ctx encoder model
-    recon_model_c_path = model_code_to_cmodel_name.get(model_args.recon_model_code, model_args.recon_model_code)
+    # Load ctx encoder model. `recon_model_path` is set by the local training wrapper
+    # when a local model root / hfd download path is selected.
+    recon_model_c_path = model_args.recon_model_path or model_code_to_cmodel_name.get(model_args.recon_model_code, model_args.recon_model_code)
     ctx_encoder = AutoModel.from_pretrained(recon_model_c_path)
     tokenizer = AutoTokenizer.from_pretrained(recon_model_c_path) # By default, all tokenizers are bert-based.
     tokenizer = prefix_tokenizer(model_args.recon_model_code, tokenizer=tokenizer)
@@ -62,7 +64,8 @@ def main():
 
     print("corpus_dataloader")
     # Load the reconstruction model
-    ctx_decoder = BertForTokenClassification.from_pretrained(model_args.decoder_base_model,num_labels=tokenizer.vocab_size)
+    decoder_base_model_path = resolve_model_path(model_args.decoder_base_model)
+    ctx_decoder = BertForTokenClassification.from_pretrained(decoder_base_model_path,num_labels=tokenizer.vocab_size)
     recon_model = BaseRecontructionModel(ctx_encoder, ctx_decoder)
 
     trainer = ReconstructionTrainer(
@@ -71,7 +74,22 @@ def main():
         train_dataset=corpus_dataset,
         data_collator=data_collator,
     )
-    trainer.train()
+
+    resume_from_checkpoint = training_args.resume_from_checkpoint
+    if resume_from_checkpoint:
+        resume_value = str(resume_from_checkpoint).strip().lower()
+        if resume_value in {"auto", "true", "last", "latest"}:
+            last_checkpoint = get_last_checkpoint(training_args.output_dir)
+            if last_checkpoint is None:
+                print(f"No checkpoint found in {training_args.output_dir}; starting a fresh run.")
+                resume_from_checkpoint = None
+            else:
+                print(f"Resuming from checkpoint: {last_checkpoint}")
+                resume_from_checkpoint = last_checkpoint
+        elif resume_value in {"none", "false", "no", ""}:
+            resume_from_checkpoint = None
+
+    trainer.train(resume_from_checkpoint=resume_from_checkpoint)
     trainer.save_model()
     wandb.finish()
 

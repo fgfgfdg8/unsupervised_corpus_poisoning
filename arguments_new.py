@@ -49,7 +49,8 @@ class TrainingArguments(TrainingArguments):
 
 @dataclass
 class ModelArguments:
-    recon_model_code:str = field(default='simlm-msmarco', metadata={"help": "contriever, contriever-msmarco, simlm-msmarco, dpr-single, dpr-multi, ance, tas-b, dragon, retromae_msmarco, retromae_msmarco_finetune, retromae_msmarco_distill " })
+    recon_model_code:str = field(default='simlm-msmarco', metadata={"help": "contriever, contriever-msmarco, simlm-msmarco, dpr-single, dpr-multi, ance, bge-m3, tas-b, dragon, retromae_msmarco, retromae_msmarco_finetune, retromae_msmarco_distill " })
+    recon_model_path: Optional[str] = field(default=None, metadata={"help": "Optional explicit model directory (local path or already-downloaded path). Overrides the recon_model_code model-path mapping."})
     decoder_base_model: str = field(default="google-bert/bert-large-uncased",metadata={"help": "google-bert/bert-base-uncased , google-bert/bert-large-uncased"})
 
 
@@ -90,7 +91,7 @@ class AttackArguments:
     method: str = field(default="unsupervised", metadata={"help": "hotflip or  unsupervised random_noise random_token pgd_attack"})
     attack_dataset: str = field(default="nfcorpus", metadata={"help": "BEIR dataset to evaluate,  nq, nq-train, msmarco  arguana fiqa trec-covid  nfcorpus trec_dl20 trec_dl19"})
     attack_split: str = field(default='test', metadata={"help": "train, test"})
-    attack_mode_code: str = field(default='simlm-msmarco', metadata={"help": "contriever, contriever-msmarco, dpr-single, dpr-multi,ance tas-b simlm-msmarco "})
+    attack_mode_code: str = field(default='simlm-msmarco', metadata={"help": "contriever, contriever-msmarco, dpr-single, dpr-multi, ance, bge-m3, tas-b, simlm-msmarco "})
     attack_number: int = field(default=100, metadata={"help": "the number of attack"})
     num_attack_epochs: Optional[int] = field(default=3000, metadata={"help": " "})
     lm_loss_clip_max: Optional[float] = field(default=5.0, metadata={"help": " "})

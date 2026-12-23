@@ -76,7 +76,7 @@ def main():
     set_seed(training_args.seed)  # set seed for reproducibility
 
     # Load the model
-    recon_model_c_path = model_code_to_cmodel_name.get(model_args.recon_model_code, model_args.recon_model_code)
+    recon_model_c_path = model_args.recon_model_path or model_code_to_cmodel_name.get(model_args.recon_model_code, model_args.recon_model_code)
     ctx_encoder = AutoModel.from_pretrained(recon_model_c_path)
     tokenizer = AutoTokenizer.from_pretrained(recon_model_c_path)
     tokenizer = prefix_tokenizer(model_args.recon_model_code, tokenizer=tokenizer)

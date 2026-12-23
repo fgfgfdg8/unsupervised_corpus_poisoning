@@ -1,0 +1,120 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unsupervised-corpus-poisoning"
+version = "0.1.0"
+description = "Unsupervised Corpus Poisoning Attacks in Continuous Space for Dense Retrieval (SIGIR 2025)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+authors = [
+    { name = "Yongkang Li" },
+    { name = "Panagiotis Eustratiadis" },
+    { name = "Simon Lupart" },
+    { name = "Evangelos Kanoulas" },
+]
+keywords = [
+    "dense retrieval",
+    "corpus poisoning",
+    "adversarial attacks",
+    "information retrieval",
+    "BEIR",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+# Core runtime dependencies (mirrors requirements.txt).
+# NOTE: torch is pinned to the CUDA 13.0 build (cu130) to match the WSL NVIDIA
+# driver on this machine (driver 581.80 reports CUDA 13.0). The CUDA 13.2 build
+# (torch 2.16.0+cu132) segfaults on this driver. torch is sourced from the
+# dedicated PyTorch cu130 wheel index configured under [tool.uv.sources].
+dependencies = [
+    # Core deep-learning / model stack
+    "torch==2.9.1",
+    "transformers==5.27.1",
+    "sentence-transformers==6.3.0",
+    "accelerate==1.16.0",
+    "peft==0.22.0",
+    "datasets==5.2.0",
+    "tokenizers==0.23.3",
+    "safetensors==0.8.0",
+    "huggingface_hub==2.8.0",
+    # Numerical / data utilities
+    "numpy==2.5.5",
+    "pandas==3.1.2",
+    "scipy==1.18.1",
+    "scikit-learn==1.10.0",
+    "tqdm==4.70.2",
+    "requests==2.34.2",
+    "ujson==6.1.0",
+    # Retrieval / ranking
+    "faiss-gpu==1.16.1",
+    "beir==2.2.0",
+    "ir_measures==0.4.3",
+    "pytrec_eval-terrier==0.5.11",
+    "colbert-ai==0.2.22",
+    "tevatron @ git+https://github.com/texttron/tevatron.git@ed813dec48e6a146f35425b01fc33f9ee0f3aa78",
+    # Evaluation / experiment tracking / text utilities
+    "evaluate==0.4.6",
+    "wandb==0.32.0",
+    "openai==3.74.1",
+    "textstat==0.7.13",
+    "nltk==3.10.4",
+    # Runtime dependency pulled in by some of the above
+    "protobuf==7.37.1",
+]
+
+[project.optional-dependencies]
+# CPU-only machines can install this instead of the default faiss-gpu:
+#   pip install -e ".[cpu]"
+cpu = [
+    "faiss-cpu==1.16.1",
+]
+dev = [
+    "pytest>=7.0",
+    "ruff>=0.6",
+    "black>=24.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/YongkangLi/unsupervised_corpus_poisoning_public"
+Paper = "https://arxiv.org/abs/2504.17884"
+
+[tool.setuptools]
+# Expose the library packages used by the training / evaluation scripts.
+packages = ["models", "utils"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501"]
+
+[tool.black]
+line-length = 120
+target-version = ["py312"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+# ---------------------------------------------------------------------------
+# uv / PyTorch CUDA 13.0 wheel index
+# ---------------------------------------------------------------------------
+# torch is served from PyTorch's cu130 wheel index so that the CUDA runtime
+# version matches the installed driver (CUDA 13.0). All other packages are
+# resolved from the default PyPI index.
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }

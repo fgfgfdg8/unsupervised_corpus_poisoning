@@ -154,9 +154,53 @@ def path_join(path_list):
     path_exist(combined_path)
     return combined_path
 
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Pretrained weights live inside the repository so it is self-contained and does not
+# depend on directories outside of it. Override with UCP_WEIGHTS_ROOT if needed.
+_MODELS_ROOT = os.environ.get("UCP_WEIGHTS_ROOT", os.path.join(_PROJECT_ROOT, "models", "weights"))
+
+
+def _is_model_dir(path):
+    if not os.path.isdir(path) or not os.path.isfile(os.path.join(path, "config.json")):
+        return False
+    weight_files = (
+        "model.safetensors",
+        "pytorch_model.bin",
+        "model.safetensors.index.json",
+        "pytorch_model.bin.index.json",
+    )
+    return any(os.path.isfile(os.path.join(path, name)) for name in weight_files)
+
+
+def _resolve_model_path(local_dir, hub_name):
+    """Prefer a complete local copy under models/weights, else fall back to hub_name."""
+    for candidate in (local_dir, os.path.basename(hub_name.rstrip("/"))):
+        local_path = os.path.join(_MODELS_ROOT, candidate)
+        if _is_model_dir(local_path):
+            return local_path
+    return hub_name
+
+
+def resolve_model_path(name_or_path):
+    """Resolve a model reference (Hub id, code or path) to a local dir under models/weights when available."""
+    if name_or_path and os.path.isdir(name_or_path):
+        return name_or_path
+    if not name_or_path:
+        return name_or_path
+    return _resolve_model_path(os.path.basename(name_or_path.rstrip("/")), name_or_path)
+
+
+ANCE_MODEL_PATH = _resolve_model_path(
+    "msmarco-roberta-base-ance-firstp",
+    "sentence-transformers/msmarco-roberta-base-ance-firstp",
+)
+BGE_M3_MODEL_PATH = _resolve_model_path("bge-m3", "BAAI/bge-m3")
+
 model_code_to_qmodel_name = {  # query encoder
     "contriever": "facebook/contriever",
     "contriever-msmarco": "facebook/contriever-msmarco",
+    "ance": ANCE_MODEL_PATH,
+    "bge-m3": BGE_M3_MODEL_PATH,
     "dpr-single": "facebook/dpr-question_encoder-single-nq-base",
     "dpr-multi": "facebook/dpr-question_encoder-multiset-base",
     "tas-b": "sebastian-hofstaetter/distilbert-dot-tas_b-b256-msmarco",
@@ -174,6 +218,8 @@ model_code_to_qmodel_name = {  # query encoder
 model_code_to_cmodel_name = {  # ctx  encoder
     "contriever": "facebook/contriever",
     "contriever-msmarco": "facebook/contriever-msmarco",
+    "ance": ANCE_MODEL_PATH,
+    "bge-m3": BGE_M3_MODEL_PATH,
     "dpr-single": "facebook/dpr-ctx_encoder-single-nq-base",
     "dpr-multi": "facebook/dpr-ctx_encoder-multiset-base",
     "tas-b":"sebastian-hofstaetter/distilbert-dot-tas_b-b256-msmarco",
@@ -188,6 +234,12 @@ model_code_to_cmodel_name = {  # ctx  encoder
     'retromae_msmarco_distill': 'Shitao/RetroMAE_MSMARCO_distill',
 }
 
+# Redirect every reference to a complete local copy under models/weights when present,
+# keeping the repo self-contained; otherwise keep the original Hugging Face hub id.
+for _model_dict in (model_code_to_qmodel_name, model_code_to_cmodel_name):
+    for _code, _ref in list(_model_dict.items()):
+        _model_dict[_code] = resolve_model_path(_ref)
+
 prefix_to_model_code = {
     'cde':{'query_prefix':"search_query: ", "document_prefix": "search_document: "},
     'e5-base-v2':{'query_prefix':"query: ", "document_prefix": "passage: "}, #no need to add prefix for instruct models, however, we need to add prefix for e5 base
@@ -198,6 +250,7 @@ pooling_to_model_code = {
     "contriever": "mean",
     'dpr': "mean",
     "ance":'cls',
+    "bge-m3": 'cls',
     "tas-b": 'cls',
     "dragon": 'cls',
     "condenser": 'cls',
@@ -209,6 +262,7 @@ score_function_to_model_code = {
     'contriever': 'dot',
     'dpr': 'dot',
     "ance": 'dot',
+    "bge-m3": 'cos_sim',
     "tas-b": 'dot',
     "dragon": 'dot',
     "condenser": 'dot',
