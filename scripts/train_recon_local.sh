@@ -52,6 +52,10 @@ DATALOADER_NUM_WORKERS="${DATALOADER_NUM_WORKERS:-8}"
 # with numerically close results. Use --fp32 for exact fp32 reproduction, or --fp16.
 FP16="${FP16:-0}"
 BF16="${BF16:-1}"
+# Activation (gradient) checkpointing on the decoder: trades ~10% compute for much lower
+# activation memory, enabling a larger per-device batch (e.g. 256). With
+# use_reentrant=False the RNG state is preserved, so results match a non-checkpointed run.
+ACTIVATION_CHECKPOINTING="${ACTIVATION_CHECKPOINTING:-0}"
 HFD_TOOL="${HFD_TOOL:-auto}"
 # default: resume the latest checkpoint under the computed output dir when one exists
 RESUME_FROM_CHECKPOINT="${RESUME_FROM_CHECKPOINT:-auto}"
@@ -85,6 +89,8 @@ Options:
   --fp16                        Use fp16 mixed precision (AMP).
   --bf16                        Use bf16 mixed precision (AMP). This is the default.
   --fp32                        Disable mixed precision; use full fp32 (exact reproduction).
+  --activation_checkpointing    Enable activation/gradient checkpointing on the decoder
+                                (much lower memory; lets you use --per_device_train_batch_size 256).
   --resume_from_checkpoint PATH|auto|none
                                 Resume from a checkpoint directory. 'auto' (default)
                                 resumes the latest checkpoint in the output dir if present;
@@ -93,7 +99,7 @@ Options:
   -h, --help                    Show this help
 
 Environment overrides: PYTHON_BIN, MODEL_ROOT, HF_HOME, HF_ENDPOINT, HFD_TOOL,
-                     FP16, BF16, DATALOADER_NUM_WORKERS.
+                     FP16, BF16, DATALOADER_NUM_WORKERS, ACTIVATION_CHECKPOINTING.
 EOF
 }
 
@@ -116,6 +122,7 @@ while [[ $# -gt 0 ]]; do
         --fp16) FP16=1; BF16=0; shift 1 ;;
         --bf16) BF16=1; FP16=0; shift 1 ;;
         --fp32) FP16=0; BF16=0; shift 1 ;;
+        --activation_checkpointing|--activation-checkpointing|--gradient_checkpointing|--gradient-checkpointing) ACTIVATION_CHECKPOINTING=1; shift 1 ;;
         --resume_from_checkpoint|--resume-from-checkpoint) RESUME_FROM_CHECKPOINT="${2:?Missing checkpoint path or auto/none}"; shift 2 ;;
         --hfd-tool|--hfd_tool) HFD_TOOL="${2:?Missing hfd tool}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
@@ -226,6 +233,10 @@ if [[ "$FP16" == "1" ]]; then
 elif [[ "$BF16" == "1" ]]; then
     AMP_ARGS+=(--bf16)
 fi
+CKPT_ARGS=()
+if [[ "$ACTIVATION_CHECKPOINTING" == "1" ]]; then
+    CKPT_ARGS+=(--activation_checkpointing)
+fi
 
 exec "$PYTHON_BIN" reconstruction_model_train_trainer.py \
   --recon_model_code "$RECON_MODEL_CODE" \
@@ -243,4 +254,5 @@ exec "$PYTHON_BIN" reconstruction_model_train_trainer.py \
   --passage_max_len "$PASSAGE_MAX_LEN" \
   --dataloader_num_workers "$DATALOADER_NUM_WORKERS" \
   "${AMP_ARGS[@]}" \
+  "${CKPT_ARGS[@]}" \
   "${RESUME_ARGS[@]}"

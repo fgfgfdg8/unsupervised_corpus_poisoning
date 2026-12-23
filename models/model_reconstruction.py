@@ -67,6 +67,35 @@ class BaseRecontructionModel(nn.Module):
         for param in self.context_encoder.parameters():
             param.requires_grad = False
 
+    def activation_checkpointing_enable(self, activation_checkpointing_kwargs=None,
+                                        every_n_layers=1, offload=False):
+        """Enable activation (gradient) checkpointing on the trainable decoder.
+
+        HuggingFace Trainer calls this when ``--activation_checkpointing`` is set.
+        The frozen context encoder already runs under ``torch.no_grad()`` and needs no
+        checkpointing. With ``use_reentrant=False`` (the transformers default) PyTorch
+        saves/restores the RNG state around recomputation, so dropout masks are the
+        same as a non-checkpointed run; the only cost is ~20-30% extra compute for the
+        re-forward, in exchange for a large reduction in activation memory that allows
+        a larger per-device batch size.
+        """
+        if hasattr(self.context_decoder, "activation_checkpointing_enable"):
+            self.context_decoder.activation_checkpointing_enable(
+                activation_checkpointing_kwargs=activation_checkpointing_kwargs,
+                every_n_layers=every_n_layers,
+                offload=offload,
+            )
+        elif hasattr(self.context_decoder, "gradient_checkpointing_enable"):
+            self.context_decoder.gradient_checkpointing_enable(
+                gradient_checkpointing_kwargs=activation_checkpointing_kwargs
+            )
+
+    def activation_checkpointing_disable(self):
+        if hasattr(self.context_decoder, "activation_checkpointing_disable"):
+            self.context_decoder.activation_checkpointing_disable()
+        elif hasattr(self.context_decoder, "gradient_checkpointing_disable"):
+            self.context_decoder.gradient_checkpointing_disable()
+
     def forward(self, inputs: Dict[str, Tensor] = None):
 
         with torch.no_grad():

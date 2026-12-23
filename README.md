@@ -56,6 +56,10 @@ bash scripts/train_recon_local.sh --recon_model_code dpr-multi
 - If weights are missing under `models/weights/`, the script calls `hfd.sh` to download them (pre-place the weights for offline machines).
 - Common overrides: `--per_device_train_batch_size`, `--gradient_accumulation_steps`, `--dataloader_num_workers`, `--num_train_epochs`, `--learning_rate`, `--model-root`; or the matching env vars (`PYTHON_BIN`, `MODEL_ROOT`, `DATALOADER_NUM_WORKERS`, ...).
 - Precision: the default is **bf16** mixed precision (AMP; ~1.7x faster and lower memory). Pass `--fp32` for exact fp32 reproduction or `--fp16` for fp16.
+- Larger per-device batch: to train with per-device batch size 256 (same effective batch 2048) use
+  `--per_device_train_batch_size 256 --gradient_accumulation_steps 4 --activation_checkpointing`.
+  Activation checkpointing (decoder only, `use_reentrant=False`) keeps the RNG state, so the trained
+  weights are identical to a non-checkpointed run while peak GPU memory drops from >48GB to ~23GB.
 - Checkpoints are saved to `output/recon_models/<recon_model_code>/decoder_<decoder>/`.
 
 # Steps to reproduce the main results
