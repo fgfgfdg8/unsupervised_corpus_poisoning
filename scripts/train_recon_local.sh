@@ -48,10 +48,10 @@ PASSAGE_MAX_LEN="${PASSAGE_MAX_LEN:-128}"
 # changes *who* tokenises/batches the (deterministic) data, not the samples or
 # their order, so it does not affect the trained weights. Set to 0 to disable.
 DATALOADER_NUM_WORKERS="${DATALOADER_NUM_WORKERS:-8}"
-# Mixed precision. Default off (fp32) to match the original reproduction. Use --fp16
-# or --bf16 for ~1.7x faster steps and lower memory (results are numerically close).
+# Mixed precision. Default is BF16 (AMP): ~1.7x faster per step and lower memory,
+# with numerically close results. Use --fp32 for exact fp32 reproduction, or --fp16.
 FP16="${FP16:-0}"
-BF16="${BF16:-0}"
+BF16="${BF16:-1}"
 HFD_TOOL="${HFD_TOOL:-auto}"
 # default: resume the latest checkpoint under the computed output dir when one exists
 RESUME_FROM_CHECKPOINT="${RESUME_FROM_CHECKPOINT:-auto}"
@@ -82,9 +82,9 @@ Options:
   --passage_max_len N
   --dataloader_num_workers N  DataLoader worker processes (default: 4). Throughput only;
                                 does not change samples/order or trained weights.
-  --fp16                        Use fp16 mixed precision (AMP). Faster, lower memory;
-                                default is fp32 for exact reproduction.
-  --bf16                        Use bf16 mixed precision (AMP).
+  --fp16                        Use fp16 mixed precision (AMP).
+  --bf16                        Use bf16 mixed precision (AMP). This is the default.
+  --fp32                        Disable mixed precision; use full fp32 (exact reproduction).
   --resume_from_checkpoint PATH|auto|none
                                 Resume from a checkpoint directory. 'auto' (default)
                                 resumes the latest checkpoint in the output dir if present;
@@ -92,7 +92,8 @@ Options:
   --hfd-tool auto|aria2c|wget   Download tool used by hfd.sh (default: auto)
   -h, --help                    Show this help
 
-Environment overrides: PYTHON_BIN, MODEL_ROOT, HF_HOME, HF_ENDPOINT, HFD_TOOL.
+Environment overrides: PYTHON_BIN, MODEL_ROOT, HF_HOME, HF_ENDPOINT, HFD_TOOL,
+                     FP16, BF16, DATALOADER_NUM_WORKERS.
 EOF
 }
 
@@ -112,8 +113,9 @@ while [[ $# -gt 0 ]]; do
         --logging_steps|--logging-steps) LOGGING_STEPS="${2:?Missing value}"; shift 2 ;;
         --passage_max_len|--passage-max-len) PASSAGE_MAX_LEN="${2:?Missing value}"; shift 2 ;;
         --dataloader_num_workers|--dataloader-num-workers) DATALOADER_NUM_WORKERS="${2:?Missing value}"; shift 2 ;;
-        --fp16) FP16=1; shift 1 ;;
-        --bf16) BF16=1; shift 1 ;;
+        --fp16) FP16=1; BF16=0; shift 1 ;;
+        --bf16) BF16=1; FP16=0; shift 1 ;;
+        --fp32) FP16=0; BF16=0; shift 1 ;;
         --resume_from_checkpoint|--resume-from-checkpoint) RESUME_FROM_CHECKPOINT="${2:?Missing checkpoint path or auto/none}"; shift 2 ;;
         --hfd-tool|--hfd_tool) HFD_TOOL="${2:?Missing hfd tool}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
@@ -221,8 +223,7 @@ fi
 AMP_ARGS=()
 if [[ "$FP16" == "1" ]]; then
     AMP_ARGS+=(--fp16)
-fi
-if [[ "$BF16" == "1" ]]; then
+elif [[ "$BF16" == "1" ]]; then
     AMP_ARGS+=(--bf16)
 fi
 

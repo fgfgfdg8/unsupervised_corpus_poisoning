@@ -55,6 +55,7 @@ bash scripts/train_recon_local.sh --recon_model_code dpr-multi
 - `--recon_model_code` supports: `contriever`, `contriever-msmarco`, `ance`, `bge-m3`, `simlm`, `simlm-msmarco`, `e5-base-v2`, `dpr-single`, `dpr-multi`, `tas-b`, `dragon`, `condenser`, `cde`, `retromae_msmarco(_finetune/_distill)`. DPR context encoders are correctly loaded as `DPRContextEncoder` (avoiding `AutoModel`'s default `DPRQuestionEncoder` mapping, which would leave the weights randomly initialized).
 - If weights are missing under `models/weights/`, the script calls `hfd.sh` to download them (pre-place the weights for offline machines).
 - Common overrides: `--per_device_train_batch_size`, `--gradient_accumulation_steps`, `--dataloader_num_workers`, `--num_train_epochs`, `--learning_rate`, `--model-root`; or the matching env vars (`PYTHON_BIN`, `MODEL_ROOT`, `DATALOADER_NUM_WORKERS`, ...).
+- Precision: the default is **bf16** mixed precision (AMP; ~1.7x faster and lower memory). Pass `--fp32` for exact fp32 reproduction or `--fp16` for fp16.
 - Checkpoints are saved to `output/recon_models/<recon_model_code>/decoder_<decoder>/`.
 
 # Steps to reproduce the main results
