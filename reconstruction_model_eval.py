@@ -15,7 +15,7 @@ from utils.load_data import load_beir_data
 from utils.data_loader import BeirEncodeDataset
 from models.model_reconstruction import BaseRecontructionModel
 from utils.utils import model_code_to_cmodel_name, move_to_cuda
-from utils.load_model import prefix_tokenizer
+from utils.load_model import prefix_tokenizer, load_context_encoder
 from tqdm import tqdm
 from sklearn.metrics import f1_score,accuracy_score,precision_score,recall_score
 from torch.utils.data import DataLoader
@@ -77,7 +77,7 @@ def main():
 
     # Load the model
     recon_model_c_path = model_args.recon_model_path or model_code_to_cmodel_name.get(model_args.recon_model_code, model_args.recon_model_code)
-    ctx_encoder = AutoModel.from_pretrained(recon_model_c_path)
+    ctx_encoder = load_context_encoder(recon_model_c_path)
     tokenizer = AutoTokenizer.from_pretrained(recon_model_c_path)
     tokenizer = prefix_tokenizer(model_args.recon_model_code, tokenizer=tokenizer)
 

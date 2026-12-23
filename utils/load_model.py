@@ -15,6 +15,39 @@ import transformers
 from utils.utils import model_code_to_qmodel_name,model_code_to_cmodel_name,prefix_to_model_code,pooling_to_model_code
 
 from peft import PeftModel, PeftConfig
+from transformers import AutoConfig
+
+
+def _config_is_dpr(path):
+    """Return True when the checkpoint at ``path`` is a DPR model."""
+    try:
+        cfg = AutoConfig.from_pretrained(path)
+    except Exception:
+        return 'dpr' in str(path).lower()
+    model_type = (getattr(cfg, 'model_type', '') or '').lower()
+    archs = getattr(cfg, 'architectures', None) or []
+    return 'dpr' in model_type or any('dpr' in (a or '').lower() for a in archs)
+
+
+def load_context_encoder(path, **kwargs):
+    """Load a passage/context encoder, handling DPR correctly.
+
+    ``transformers.AutoModel`` resolves ``model_type='dpr'`` to ``DPRQuestionEncoder``
+    by default. For a DPR *context* encoder that leaves every ``ctx_encoder.*`` weight
+    uninitialised (a random encoder), so we must load the proper ``DPRContextEncoder``.
+    All other models keep using ``AutoModel``.
+    """
+    if _config_is_dpr(path):
+        return DPRContextEncoder.from_pretrained(path, **kwargs)
+    return AutoModel.from_pretrained(path, **kwargs)
+
+
+def load_query_encoder(path, **kwargs):
+    """Load a query encoder (DPR-aware)."""
+    if _config_is_dpr(path):
+        return DPRQuestionEncoder.from_pretrained(path, **kwargs)
+    return AutoModel.from_pretrained(path, **kwargs)
+
 
 def get_llama_model(peft_model_name):
     config = PeftConfig.from_pretrained(peft_model_name)

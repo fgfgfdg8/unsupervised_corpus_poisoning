@@ -12,7 +12,7 @@ from utils.data_loader import BeirEncodeDataset
 from models.model_reconstruction import BaseRecontructionModel
 from models.model_attack import UnsupervisedAttack
 from utils.utils import model_code_to_cmodel_name, move_to_cuda
-from utils.load_model import prefix_tokenizer
+from utils.load_model import prefix_tokenizer, load_context_encoder
 from arguments_new import ModelArguments, DataArguments, TrainingArguments, AttackArguments
 import random
 import config
@@ -37,11 +37,16 @@ import  wandb
 def get_emb(c_model, input, score_function='cos_sim'):
 
     output = c_model(**input)
-    output= output.last_hidden_state
+    # DPR context encoders return DPRContextEncoderOutput which has no
+    # `last_hidden_state`; use the pooled context embedding in that case.
+    if getattr(output, 'last_hidden_state', None) is not None:
+        embeddings = output.last_hidden_state[:, 0, :]
+    elif getattr(output, 'pooler_output', None) is not None:
+        embeddings = output.pooler_output
+    else:
+        embeddings = output.hidden_states[-1][:, 0, :]
     if score_function == 'cos_sim':
-        embeddings = F.normalize(output[:, 0, :], p=2, dim=1)
-    elif score_function == 'dot':
-        embeddings = output[:, 0, :]
+        embeddings = F.normalize(embeddings, p=2, dim=1)
     return embeddings
 
 def hotflip_attack(averaged_grad,
@@ -166,7 +171,7 @@ def main():
 
 
     recon_model_c_path = model_code_to_cmodel_name.get(attack_args.attack_mode_code, attack_args.attack_mode_code)
-    ctx_encoder = AutoModel.from_pretrained(recon_model_c_path)
+    ctx_encoder = load_context_encoder(recon_model_c_path)
     tokenizer = AutoTokenizer.from_pretrained(recon_model_c_path) #
     tokenizer = prefix_tokenizer(attack_args.attack_mode_code, tokenizer=tokenizer)
 
@@ -223,7 +228,7 @@ def main():
         top_1_targets_documents_all.append(top_1_text_truncated) # 特意这样截断是为了计算 BELU 和 PPL，公平一些，按照最长的截断
 
         # hotFlip attack
-        embeddings = ctx_encoder.embeddings.word_embeddings
+        embeddings = ctx_encoder.get_input_embeddings()
         embedding_gradient = GradientStorage(embeddings)
 
         #

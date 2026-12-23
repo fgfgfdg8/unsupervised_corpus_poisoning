@@ -14,7 +14,7 @@ from transformers import (
 )
 from transformers.trainer_utils import get_last_checkpoint
 from utils.utils import model_code_to_cmodel_name, resolve_model_path
-from utils.load_model import prefix_tokenizer
+from utils.load_model import prefix_tokenizer, load_context_encoder
 from utils.load_data import load_beir_data
 from utils.data_loader import BeirEncodeDataset,TrainCollator
 from models.model_reconstruction import BaseRecontructionModel, ReconstructionTrainer
@@ -52,7 +52,7 @@ def main():
     # Load ctx encoder model. `recon_model_path` is set by the local training wrapper
     # when a local model root / hfd download path is selected.
     recon_model_c_path = model_args.recon_model_path or model_code_to_cmodel_name.get(model_args.recon_model_code, model_args.recon_model_code)
-    ctx_encoder = AutoModel.from_pretrained(recon_model_c_path)
+    ctx_encoder = load_context_encoder(recon_model_c_path)
     tokenizer = AutoTokenizer.from_pretrained(recon_model_c_path) # By default, all tokenizers are bert-based.
     tokenizer = prefix_tokenizer(model_args.recon_model_code, tokenizer=tokenizer)
 

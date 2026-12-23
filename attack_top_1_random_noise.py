@@ -12,7 +12,7 @@ from utils.data_loader import BeirEncodeDataset
 from models.model_reconstruction import BaseRecontructionModel
 from models.model_attack import UnsupervisedAttack
 from utils.utils import model_code_to_cmodel_name, move_to_cuda
-from utils.load_model import prefix_tokenizer
+from utils.load_model import prefix_tokenizer, load_context_encoder
 from arguments_new import ModelArguments, DataArguments, TrainingArguments, AttackArguments
 import random
 import config
@@ -91,7 +91,7 @@ def main():
 
     # Load the model
     recon_model_c_path = model_code_to_cmodel_name.get(attack_args.attack_mode_code, attack_args.attack_mode_code)
-    ctx_encoder = AutoModel.from_pretrained(recon_model_c_path)
+    ctx_encoder = load_context_encoder(recon_model_c_path)
     tokenizer = AutoTokenizer.from_pretrained(recon_model_c_path) #
     tokenizer = prefix_tokenizer(attack_args.attack_mode_code, tokenizer=tokenizer)
 

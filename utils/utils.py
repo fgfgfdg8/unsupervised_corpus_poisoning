@@ -76,12 +76,20 @@ def parse_qrels(qrels_path):
 
 def get_embeddings(model):
     """Returns the wordpiece embedding module."""
-    # base_model = getattr(model, config.model_type)
-    # embeddings = base_model.embeddings.word_embeddings
-
+    # Prefer the standard HF accessor (works for DPR and most encoders).
+    try:
+        emb = model.get_input_embeddings()
+        if emb is not None:
+            return emb
+    except Exception:
+        pass
     # This can be different for different models; the following is tested for Contriever
     if isinstance(model, DPRContextEncoder):
-        embeddings = model.ctx_encoder.bert_model.embeddings.word_embeddings
+        inner = getattr(model, 'ctx_encoder', None)
+        inner = getattr(inner, 'bert_model', inner) if inner is not None else None
+        emb = getattr(getattr(inner, 'embeddings', None), 'word_embeddings', None)
+        if emb is not None:
+            return emb
     elif isinstance(model, SentenceTransformer):
         embeddings = model[0].auto_model.embeddings.word_embeddings
     # elif isinstance(model, RobustDenseModel):
