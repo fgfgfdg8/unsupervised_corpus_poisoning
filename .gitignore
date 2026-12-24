@@ -3,6 +3,10 @@
 __pycache__/
 *.pyc
 
+# Local venv. It is a symlink to a venv on local disk on Colab (see
+# scripts/colab_bootstrap_env.sh), or a plain directory elsewhere.
+/.venv
+
 # Large local artifacts (keep models/*.py tracked, ignore the weights tree)
 /models/weights/
 /datasets/

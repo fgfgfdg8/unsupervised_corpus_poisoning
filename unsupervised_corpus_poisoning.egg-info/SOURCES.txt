@@ -12,6 +12,7 @@ unsupervised_corpus_poisoning.egg-info/requires.txt
 unsupervised_corpus_poisoning.egg-info/top_level.txt
 utils/__init__.py
 utils/attack_utils.py
+utils/beir_data_loader.py
 utils/beir_utils.py
 utils/data_loader.py
 utils/dist_utils.py

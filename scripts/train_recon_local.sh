@@ -28,6 +28,22 @@ if [[ -z "${PYTHON_BIN:-}" ]]; then
 fi
 echo "Using PYTHON_BIN: $PYTHON_BIN"
 
+# Inside Colab containers the NVIDIA driver libraries live in /usr/lib64-nvidia,
+# which is not on the default loader path. Without it torch.cuda.is_available()
+# is False ("Found no NVIDIA driver"). Add it automatically when present.
+if [[ -d /usr/lib64-nvidia && ":${LD_LIBRARY_PATH:-}:" != *":/usr/lib64-nvidia:"* ]]; then
+    export LD_LIBRARY_PATH="/usr/lib64-nvidia${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
+# Guard against the very slow setup where .venv is a real directory inside the
+# repo (which lives on the Google Drive mount): importing torch from there takes
+# minutes with no output and looks like a hang. scripts/colab_bootstrap_env.sh
+# replaces it with a symlink to a venv on local disk.
+if [[ -d "$REPO_ROOT/.venv" && ! -L "$REPO_ROOT/.venv" ]]; then
+    echo "WARNING: $REPO_ROOT/.venv is a real directory on the Google Drive mount." >&2
+    echo "         Imports will be extremely slow; run scripts/colab_bootstrap_env.sh first." >&2
+fi
+
 RECON_MODEL_CODE="${RECON_MODEL_CODE:-contriever-msmarco}"
 LOCAL_MODEL_ROOT="${MODEL_ROOT:-${UCP_MODEL_ROOT:-$REPO_ROOT/models/weights}}"
 DECODER_BASE_MODEL="${DECODER_BASE_MODEL:-google-bert/bert-large-uncased}"
@@ -36,7 +52,7 @@ DATASET_SPLIT="${DATASET_SPLIT:-test}"
 # bge-m3 uses a ~250k-token vocabulary, so the token-classification head produces
 # very large logits; a large per-device batch quickly exhausts GPU memory. Default
 # to a safe value (override with --per_device_train_batch_size / env var).
-PER_DEVICE_TRAIN_BATCH_SIZE="${PER_DEVICE_TRAIN_BATCH_SIZE:-16}"
+PER_DEVICE_TRAIN_BATCH_SIZE="${PER_DEVICE_TRAIN_BATCH_SIZE:-512}"
 GRADIENT_ACCUMULATION_STEPS="${GRADIENT_ACCUMULATION_STEPS:-8}"
 NUM_TRAIN_EPOCHS="${NUM_TRAIN_EPOCHS:-5}"
 LEARNING_RATE="${LEARNING_RATE:-1e-5}"
