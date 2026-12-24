@@ -47,6 +47,15 @@ class BaseRecontructionModel(nn.Module):
             self.process_rank = dist.get_rank()
             self.world_size = dist.get_world_size()
         self.context_decoder = decoder
+        # transformers v5 BertConfig defaults to use_cache=True, which is incompatible
+        # with activation checkpointing and makes transformers warn on every forward
+        # ("`use_cache=True` is incompatible with gradient checkpointing. Setting
+        # `use_cache=False`."). This model is an encoder (no KV-cache is ever used, we
+        # always pass inputs_embeds), so disable it once up front. Numerically a no-op:
+        # transformers already forces use_cache=False for non-decoder models.
+        _dec_cfg = getattr(self.context_decoder, "config", None)
+        if _dec_cfg is not None and hasattr(_dec_cfg, "use_cache"):
+            _dec_cfg.use_cache = False
         self.transfer_linear = nn.Sequential(
             nn.Linear(self.context_encoder.config.hidden_size, self.context_decoder.config.hidden_size, bias=True), # for bert large, 只用一层linear
         )
